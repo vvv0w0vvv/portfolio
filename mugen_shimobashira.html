@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>無限霜柱（試作 v12）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  html { line-break: strict; }
+  body { text-spacing-trim: trim-start; font-feature-settings: "palt" 1; }
+  :root { --bg:#eef3f7; --ink:#2b3440; --soft:#7a8796; --chip:#fff; --line:#d5dde6; color-scheme: light; }
+  @media (prefers-color-scheme: dark){ :root { --bg:#141a22; --ink:#e8eef5; --soft:#8c99a8; --chip:#1f2833; --line:#2e3a48; color-scheme: dark; } }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--ink); font-family:"Zen Maru Gothic",sans-serif; display:grid; place-items:center; min-height:100vh; min-height:100dvh; overflow:auto;
+         padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 10px); }
+  main { display:grid; justify-items:center; gap:12px; }
+  h1 { font-family:"DotGothic16",sans-serif; font-weight:400; font-size:20px; letter-spacing:.2em; margin:0; }
+  .wrap { display:flex; align-items:center; gap:14px; padding-bottom:clamp(14px,4.5vw,35px); }
+  .clue { position:relative; width:min(78vw, 600px); aspect-ratio: 51.7 / 42.2; background:linear-gradient(160deg,#2a2d33,#15171b); border-radius:18px;
+          box-shadow:0 18px 40px rgba(0,0,0,.35), inset 0 0 0 2px #3a3e46; display:grid; place-items:center; user-select:none; -webkit-user-select:none; touch-action:none; }
+  .clue::after { content:""; position:absolute; left:6%; right:6%; bottom:-7%; height:9%; border-radius:0 0 6px 6px; background:repeating-linear-gradient(90deg,#d9b45a 0 6%,#2a2d33 6% 7%); }
+  .screen { width:56%; aspect-ratio:1; background:#000; border-radius:4px; box-shadow:inset 0 0 0 3px #0c0d0f; overflow:hidden; }
+  canvas { width:100%; height:100%; display:block; cursor:pointer; touch-action:none; }
+  .btn { position:absolute; top:50%; transform:translateY(-50%); width:11%; aspect-ratio:1; border-radius:50%; border:none; cursor:pointer;
+         background:radial-gradient(circle at 35% 30%,#6a6f78,#2b2e34 70%); box-shadow:0 3px 0 #0b0c0e, inset 0 0 0 2px #50545c; touch-action:none; }
+  .btn:active { transform:translateY(-46%); box-shadow:0 1px 0 #0b0c0e, inset 0 0 0 2px #50545c; }
+  .btn span { position:absolute; top:-42%; left:50%; transform:translateX(-50%); color:#cfd5dd; font-size:12px; font-family:"DotGothic16",sans-serif; white-space:nowrap; }
+  #btnA { left:7%; } #btnB { right:7%; }
+
+  /* 架空の天候ボタン：A/Bと同じ筐体に組み込む */
+  .weather-btn { top:73%; display:grid; place-items:center; padding:0; color:#e4eaf0; }
+  #dark { left:7%; color:#174862; background:radial-gradient(circle at 35% 25%,#c9f3ff,#78cce9 68%,#53a9cd 100%); box-shadow:0 3px 0 #244c60, inset 0 0 0 2px #9cdeef; }
+  #sun { right:7%; color:#783811; background:radial-gradient(circle at 35% 25%,#ffd49a,#f5a24e 68%,#db7732 100%); box-shadow:0 3px 0 #653916, inset 0 0 0 2px #ffc17c; }
+  .weather-btn svg { width:54%; height:54%; pointer-events:none; filter:drop-shadow(0 1px 0 rgba(255,255,255,.32)); }
+  .weather-btn[aria-pressed="true"] { transform:translateY(-46%); box-shadow:0 1px 0 #0b0c0e, inset 0 0 0 2px #74899f; }
+  #dark[aria-pressed="true"] { color:#133f58; background:radial-gradient(circle at 35% 30%,#b8eaff,#61b8dc 75%); box-shadow:0 1px 0 #244c60, inset 0 0 0 2px #88d5ed; }
+  #sun[aria-pressed="true"] { color:#71330d; background:radial-gradient(circle at 35% 30%,#ffc484,#e68a38 75%); box-shadow:0 1px 0 #653916, inset 0 0 0 2px #fbb16b; }
+  .btn:focus-visible { outline:2px solid #b8d9f4; outline-offset:3px; }
+  .tiltBox { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--soft); }
+  input[type=range][orient=vertical], #tilt { writing-mode:vertical-lr; direction:rtl; height:min(40vw, 260px); width:28px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .chip { font:inherit; font-size:13px; color:var(--ink); background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:6px 16px; cursor:pointer; touch-action:none; }
+  .chip[aria-pressed="true"] { border-color:#7fb8e6; box-shadow:0 0 0 3px rgba(127,184,230,.3); }
+  .hint { font-size:12.5px; color:var(--soft); text-align:center; line-height:1.7; }
+</style>
+</head>
+<body>
+<main>
+  <h1>無限霜柱</h1>
+  <div class="wrap">
+    <div class="clue">
+      <button class="btn" id="btnA" type="button" aria-label="Aボタン：横と上を切り替える"><span>A 角度</span></button>
+      <div class="screen"><canvas id="cv" width="240" height="240"></canvas></div>
+      <button class="btn" id="btnB" type="button" aria-label="Bボタン：踏む"><span>B 踏む</span></button>
+      <button class="btn weather-btn" id="dark" type="button" aria-label="霜柱を育てる（押している間）" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M3.34 7l17.32 10M3.34 17l17.32-10M9 4.5l3 3 3-3M9 19.5l3-3 3 3M4 10.8l4.1-1.1-1.1-4.1M20 13.2l-4.1 1.1 1.1 4.1M4 13.2l4.1 1.1-1.1 4.1M20 10.8l-4.1-1.1 1.1-4.1"/></svg></button>
+      <button class="btn weather-btn" id="sun" type="button" aria-label="霜柱を溶かす（押している間）" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/></svg></button>
+    </div>
+  </div>
+  <div class="row">
+    <button class="chip" id="snd" type="button">音 ON</button>
+  </div>
+</main>
+<script>
+(() => {
+const W = 240, H = 240;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const rnd = (a, b) => a + Math.random() * (b - a);
+let soundOn = true, view = 'side', tiltShow = 0, turn = null, freeze = 0;
+
+// ===================== 土の質感 =====================
+function makeSoil(w, h, base, var1, sparkle){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const s = document.createElement('canvas'); s.width = Math.max(2, w/8); s.height = Math.max(2, h/8); const sg = s.getContext('2d');
+  for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++){ const v = rnd(-1, 1) * var1; sg.fillStyle = `rgb(${base[0]+v},${base[1]+v*0.8},${base[2]+v*0.6})`; sg.fillRect(x, y, 1, 1); }
+  g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4){ const n = rnd(-18, 18); d[i] += n; d[i+1] += n * 0.9; d[i+2] += n * 0.8; }
+  g.putImageData(img, 0, 0);
+  for (let i = 0; i < w * h / 70; i++){ const x = rnd(0, w), y = rnd(0, h), r = rnd(0.4, 1.4), l = rnd(-30, 40);
+    g.fillStyle = `rgba(${base[0]+l},${base[1]+l*0.9},${base[2]+l*0.8},${rnd(0.4,0.9)})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI*2); g.fill(); }
+  if (sparkle) for (let i = 0; i < w * h / 700; i++){ g.fillStyle = `rgba(235,245,255,${rnd(0.15,0.45)})`; g.fillRect(rnd(0, w), rnd(0, h), rnd(0.6, 1.3), rnd(0.6, 1.3)); }   // 土についた霜の粒
+  return c;
+}
+const soilTex = makeSoil(240, 240, [92, 72, 56], 22, true);
+const soilDark = makeSoil(240, 240, [48, 36, 28], 12, false);
+const frozen = makeSoil(240, 60, [44, 34, 28], 10, true);
+
+// ===================== 音 =====================
+let AC = null, noiseBuf = null;
+function audio(){ if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function noise(a){ if (noiseBuf) return noiseBuf; const n = a.sampleRate * 0.5; noiseBuf = a.createBuffer(1, n, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; return noiseBuf; }
+function grains(n, len, fLo, fHi, vol, delay = 0){
+  const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime + delay;
+  for (let i = 0; i < n; i++){ const t = t0 + Math.pow(Math.random(), 1.6) * len;
+    const s = a.createBufferSource(); s.buffer = noise(a); const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = rnd(fLo, fHi); f.Q.value = rnd(2, 8);
+    const g = a.createGain(), dur = rnd(0.003, 0.016), v = rnd(0.3, 1) * vol * (1 - (t - t0) / (len * 1.4));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.max(0.0005, v), t + 0.001); g.gain.exponentialRampToValueAtTime(0.0003, t + dur);
+    s.connect(f).connect(g).connect(a.destination); s.start(t, Math.random() * 0.4, dur + 0.01); }
+}
+function thump(vol){ const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime; const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(rnd(85, 120), t0); o.frequency.exponentialRampToValueAtTime(40, t0 + 0.1);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.13); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + 0.15); }
+// 乾いた粒：雑音をごく短く切り、広い音域のまま通す（細い音域だけ通すと響きが出て、水のしずくに近くなるため）
+function dryGrains(n, len, hpF, lpF, vol, delay = 0, minDur = 0.0006, maxDur = 0.003){
+  const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime + delay;
+  for (let i = 0; i < n; i++){ const t = t0 + Math.pow(Math.random(), 1.5) * len;
+    const s1 = a.createBufferSource(); s1.buffer = noise(a);
+    const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = hpF * rnd(0.8, 1.2); hp.Q.value = 0.5;
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lpF * rnd(0.85, 1.15); lp.Q.value = 0.5;
+    const g = a.createGain(), dur = rnd(minDur, maxDur), v = rnd(0.35, 1) * vol * (1 - (t - t0) / (len * 1.5));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.max(0.0005, v), t + 0.0003); g.gain.exponentialRampToValueAtTime(0.0002, t + dur);
+    s1.connect(hp).connect(lp).connect(g).connect(a.destination); s1.start(t, Math.random() * 0.4, dur + 0.004); }
+}
+// 1段目：表面の土の板がパキッと割れる（はっきりした、乾いた割れ音が2〜3回）
+const crackSound = () => { dryGrains(2 + (Math.random() * 2 | 0), 0.025, 1500, 9000, 0.55, 0, 0.0015, 0.005); dryGrains(6, 0.03, 3000, 9000, 0.18); };
+// 2段目：細い霜柱はパリパリ（高く、まばらで、ひと粒ずつがはっきり）、太い霜柱はサクサク（少し低く、細かく、密に）
+function crunchSound(th, power){
+  const thin = 1 - th;
+  if (thin > 0.5) dryGrains(Math.round((28 + thin * 20) * power), 0.13 + power * 0.06, 2600, 11000, 0.32 * power, 0.06, 0.0005, 0.0022);
+  else            dryGrains(Math.round((80 + th * 50) * power), 0.18 + power * 0.08, 600, 9000, 0.15 * power, 0.06, 0.0005, 0.0025);
+  dryGrains(Math.round(18 * power), 0.2, 1200, 7000, 0.07 * power, 0.07);    // 崩れていく細かい音
+  thump(0.16 * power);
+}
+// ===================== ぬかるみの音（べちょっ） =====================
+// 本物のぬかるみを踏む音を、いくつかの音に分けて重ねる：
+//  ①ベチャッという、湿ったものがぶつかる音（中くらいの高さの、短い雑音）
+//  ②チャッという、水しぶきの細かい音
+//  ③グチュッという、泥の中で空気と水が押し出される音（こもった雑音の高さが上がっていき、細かくふるえる）
+//  ④ポコッという泡の音（泡の音は、はじける直前に高さが少し上がる）
+//  ⑤ドスッという、重さのある低い音
+function env(g, t, peak, attack, decay){ g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0003, t + attack + decay); }
+function noiseThrough(a, t, dur, filters, peak, attack, decay){
+  const src = a.createBufferSource(); src.buffer = noise(a); let node = src; filters.forEach(f => { node.connect(f); node = f; });
+  const g = a.createGain(); env(g, t, peak, attack, decay); node.connect(g).connect(a.destination); src.start(t, Math.random() * 0.2, dur + 0.05); return g;
+}
+function bubble(a, t, f0, vol){ const o = a.createOscillator(), g = a.createGain(), d = rnd(0.012, 0.03); o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * rnd(1.2, 1.6), t + d); env(g, t, vol, 0.002, d); o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02); }
+function squish(a, t, dur, fFrom, fTo, vol){
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = rnd(3, 6); bp.frequency.setValueAtTime(fFrom, t); bp.frequency.exponentialRampToValueAtTime(fTo, t + dur);
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+  const g = noiseThrough(a, t, dur, [bp, lp], vol, 0.015, dur);
+  // 細かいふるえ（グチュグチュした感じ）
+  const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = rnd(16, 30); lg.gain.value = vol * 0.6; lfo.connect(lg).connect(g.gain); lfo.start(t); lfo.stop(t + dur + 0.05);
+}
+function squelch(power){
+  const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime + 0.005;
+  const hp = () => { const f = a.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 350; return f; };   // こもった低い音を削る
+  // ① ピチャッという、水を打つ音（明るめの高さ）
+  const bp1 = a.createBiquadFilter(); bp1.type = 'bandpass'; bp1.frequency.value = rnd(1300, 2100); bp1.Q.value = 0.7;
+  noiseThrough(a, t0, 0.09, [hp(), bp1], 0.42 * power, 0.0015, rnd(0.045, 0.07));
+  // ② 水しぶき：細かい粒が、はじめは多く、だんだん少なく
+  for (let i = 0; i < 26 + power * 22; i++){ const t = t0 + Math.pow(Math.random(), 1.8) * 0.16; const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = rnd(1800, 9000); bp.Q.value = rnd(1.2, 4);
+    noiseThrough(a, t, 0.02, [bp], rnd(0.03, 0.12) * power * (1 - (t - t0) / 0.2), 0.001, rnd(0.003, 0.012)); }
+  // ③ 泥の中から水が押し出される音（前より高く、短く、小さく）
+  squish(a, t0 + rnd(0.02, 0.04), rnd(0.09, 0.14), rnd(700, 950), rnd(1500, 2000), 0.09 * power);
+  // ④ 小さな泡：高く、短く、はじける直前に高さが上がる
+  for (let i = 0; i < 4 + (Math.random() * 5 | 0); i++) bubble(a, t0 + rnd(0.03, 0.3), rnd(1200, 3400), rnd(0.025, 0.055) * power);
+  // ⑤ はね上がった水が落ちてくる、ぽつぽつという音
+  for (let i = 0; i < 5 + (Math.random() * 5 | 0); i++){ const t = t0 + rnd(0.16, 0.42); const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = rnd(2500, 7000); bp.Q.value = rnd(4, 9);
+    noiseThrough(a, t, 0.02, [bp], rnd(0.02, 0.06) * power, 0.001, rnd(0.004, 0.01)); if (Math.random() < 0.4) bubble(a, t + 0.004, rnd(1800, 3600), 0.025 * power); }
+  // ⑥ 重さ（低い音は、ほんの少しだけ）
+  const o = a.createOscillator(), og = a.createGain(); o.frequency.setValueAtTime(rnd(75, 90), t0); o.frequency.exponentialRampToValueAtTime(48, t0 + 0.07); env(og, t0, 0.07 * power, 0.003, 0.07); o.connect(og).connect(a.destination); o.start(t0); o.stop(t0 + 0.1);
+}
+// 押しているあいだの、ぐにゅぐにゅした水の音
+function mudGrind(){ const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime;
+  squish(a, t0, rnd(0.07, 0.11), rnd(650, 900), rnd(1300, 1800), 0.06);
+  for (let i = 0; i < 2 + (Math.random() * 3 | 0); i++) bubble(a, t0 + rnd(0.01, 0.12), rnd(1300, 3000), 0.03);
+  for (let i = 0; i < 6; i++){ const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = rnd(2000, 7000); bp.Q.value = 3; noiseThrough(a, t0 + rnd(0, 0.1), 0.02, [bp], 0.03, 0.001, 0.008); } }
+// 足を上げるとき：吸いついた泥がはがれる「ズポッ」
+function suction(){
+  const a = audio(); if (!a || !soundOn) return; const t0 = a.currentTime;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 6; bp.frequency.setValueAtTime(450, t0); bp.frequency.exponentialRampToValueAtTime(1900, t0 + 0.11);
+  const src = a.createBufferSource(); src.buffer = noise(a); const g = a.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.09); g.gain.exponentialRampToValueAtTime(0.0003, t0 + 0.13);
+  src.connect(bp).connect(g).connect(a.destination); src.start(t0, 0, 0.16);
+  const o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(rnd(500, 700), t0 + 0.09); o.frequency.exponentialRampToValueAtTime(rnd(1200, 1600), t0 + 0.115); env(og, t0 + 0.09, 0.12, 0.002, 0.03); o.connect(og).connect(a.destination); o.start(t0 + 0.09); o.stop(t0 + 0.15);
+  for (let i = 0; i < 6; i++){ const t = t0 + rnd(0.1, 0.2); const b2 = a.createBiquadFilter(); b2.type = 'bandpass'; b2.frequency.value = rnd(2500, 6000); b2.Q.value = 5; noiseThrough(a, t, 0.02, [b2], 0.04, 0.001, 0.01); }   // しずくが落ちる
+}
+let mud = [];   // とび散る泥と水
+const thickAt = x => 0.5 + 0.5 * Math.sin(x * 0.035 + 1.1);
+
+// ===================== 横から（断面）：霜柱の束 =====================
+const SW = 240, SH = 200, BASE = 182;       // 断面の絵の大きさと、凍った地面の高さ
+const sideCv = document.createElement('canvas'); sideCv.width = SW; sideCv.height = SH; const sg = sideCv.getContext('2d');
+const bundles = [];
+(function makeBundles(){
+  let x = -4;
+  while (x < SW + 4){
+    const w = rnd(7, 15), h = rnd(96, 122), th = thickAt(x);
+    const b = { x, w, h, th, comp: 0, pile: null, needles: [], bands: [], clod: [], lean: 0, wet: 0, melt: 0 };
+    const nb = 2 + (Math.random() * 2 | 0); for (let i = 0; i < nb; i++) b.bands.push(rnd(0.18, 0.85));     // 一晩ごとの成長の筋（土の粒が入る）
+    for (let k = 0; k < 9; k++) b.clod.push(rnd(-3, 2.5));                                                   // 土のかたまりの、でこぼこ
+    for (let nx = 0; nx < w; nx += rnd(0.55, 1.1) + th * 0.5){
+      const depth = Math.random();
+      b.needles.push({ dx: nx, hj: rnd(0.93, 1.02), amp: rnd(0.3, 1.6), ph: rnd(0, 6.28), w: (0.45 + th * 0.6) * (0.6 + depth * 0.7), a: 0.28 + depth * 0.6, depth, snap: rnd(0.25, 0.9), tw: rnd(0, 6.28) });
+    }
+    bundles.push(b); x += w + rnd(1.2, 3.2);
+  }
+})();
+const hNow = b => b.h * (1 - b.comp * 0.9) * (1 - b.melt * 0.75);   // つぶれるほど・溶けるほど低く
+let frags = [], crumbs = [], sideSole = null, delayed = [], drips = [];
+function drawSideLayer(now){
+  sg.clearRect(0, 0, SW, SH);
+  // 凍った地面
+  sg.drawImage(frozen, 0, BASE, SW, SH - BASE);
+  for (let i = 0; i < 10; i++){ const x = (i * 97) % SW, y = BASE + 4 + (i * 13) % 14; if (Math.sin(now / 340 + i * 2.1) > 0.97){ sg.fillStyle = 'rgba(240,248,255,.9)'; sg.fillRect(x, y, 1.4, 1.4); } }
+  bundles.forEach(b => {
+    const hh = hNow(b), top = BASE - hh, broken = b.comp > 0.3;
+    // 束のうしろの影（すき間の奥の暗さ）
+    // 針：細く、すき通って、少しゆらぐ
+    const list = b.needles.slice().sort((p, q) => p.depth - q.depth);
+    const flat = b.comp > 0.82;            // 下まで踏まれた所は、柱を描かない
+    const m = b.melt, clump = Math.max(0, Math.min(1, (m - 0.12) / 0.45));   // 溶けるほど、針どうしが水でくっつく
+    const cx = b.x + b.w / 2;
+    // 溶けかけの束：くっついた針が、すき通ったシャーベットの柱になる
+    if (!flat && clump > 0.02){
+      const cw = b.w * (1 - 0.35 * clump), top = BASE - hh, lean = b.lean * 3;
+      const cg = sg.createLinearGradient(cx - cw / 2, 0, cx + cw / 2, 0);
+      cg.addColorStop(0, `rgba(225,238,250,${0.32 * clump})`); cg.addColorStop(0.35, `rgba(170,195,220,${0.22 * clump})`); cg.addColorStop(1, `rgba(120,150,185,${0.28 * clump})`);
+      sg.fillStyle = cg; sg.beginPath(); sg.moveTo(cx - cw / 2 - 1, BASE); sg.quadraticCurveTo(cx - cw / 2 + lean * 0.3, (top + BASE) / 2, cx - cw / 2 * 0.85 + lean, top);
+      sg.lineTo(cx + cw / 2 * 0.85 + lean, top); sg.quadraticCurveTo(cx + cw / 2 + lean * 0.3, (top + BASE) / 2, cx + cw / 2 + 1, BASE); sg.closePath(); sg.fill();
+      sg.strokeStyle = `rgba(235,245,255,${0.35 * clump})`; sg.lineWidth = 0.7; sg.beginPath(); sg.moveTo(cx - cw / 2, BASE); sg.quadraticCurveTo(cx - cw / 2 + lean * 0.3, (top + BASE) / 2, cx - cw / 2 * 0.85 + lean, top); sg.stroke();   // ぬれたふちの光
+    }
+    // 根もとにたまる、とけたシャーベット
+    if (m > 0.35){ const sh = (m - 0.35) * 16; sg.fillStyle = `rgba(150,165,180,${0.45 * Math.min(1, (m - 0.35) * 2)})`; sg.beginPath(); sg.ellipse(cx, BASE, b.w * 0.75, sh, 0, Math.PI, 0); sg.fill(); }
+    if (!flat) for (const n of list){
+      const len = broken ? hh * (0.3 + n.snap * 0.7) : hh * n.hj * (1 - b.melt * (0.15 + n.snap * 0.3)), segs = 12;
+      sg.lineWidth = n.w * (1 - b.melt * 0.55); sg.lineCap = 'round';
+      if (b.melt > 0.9 && n.snap < 0.6) continue;   // とけきった針は消える
+      for (let i = 0; i < segs; i++){
+        const t0 = i / segs, t1 = (i + 1) / segs, y0 = BASE - len * t0, y1 = BASE - len * t1;
+        const bend = t => Math.sin(t * 3 + n.ph) * n.amp * (broken ? 2.4 : 1 + b.melt * 1.5) + b.lean * t * t * (broken ? 6 : 3);
+        const lum = 210 + n.depth * 40 - b.melt * 25, a = n.a * (0.55 + 0.45 * t1) * (1 - b.melt * 0.55);   // 溶けるほど、白さが抜けてガラスのように
+        sg.strokeStyle = `rgba(${lum - 18},${lum - 2},${Math.min(255, lum + 22)},${a})`;
+        const nx = cx + (n.dx - b.w / 2) * (1 - 0.7 * clump);
+        if (clump > 0) sg.strokeStyle = sg.strokeStyle.replace(/[\d.]+\)$/, (x) => (parseFloat(x) * (1 - 0.7 * clump)).toFixed(3) + ')');
+        sg.beginPath(); sg.moveTo(nx + bend(t0), y0); sg.lineTo(nx + bend(t1), y1); sg.stroke();
+      }
+      // 溶けかけの針の先に、水のしずく
+      if (b.melt > 0.25 && n.depth > 0.5 && n.snap > 0.5){ const tipX = b.x + n.dx + Math.sin(3 + n.ph) * n.amp, tipY = BASE - len; sg.fillStyle = `rgba(200,220,245,${0.5 * b.melt})`; sg.beginPath(); sg.arc(tipX, tipY + 0.5, 0.6 + b.melt * 0.7, 0, 7); sg.fill(); }
+      // 手前の針のふちに光
+      if (n.depth > 0.75 && b.melt < 0.5){ sg.strokeStyle = `rgba(255,255,255,${0.25 * n.a})`; sg.lineWidth = 0.4; sg.beginPath(); sg.moveTo(b.x + n.dx - 0.4, BASE); sg.lineTo(b.x + n.dx - 0.4 + Math.sin(n.ph) * n.amp, BASE - len * 0.9); sg.stroke(); }
+      // きらめき
+      if (n.depth > 0.8 && Math.sin(now / 240 + n.tw * 5) > 0.995){ sg.fillStyle = 'rgba(255,255,255,.95)'; const yy = BASE - len * (0.3 + 0.5 * ((n.tw * 7) % 1)); sg.fillRect(b.x + n.dx - 1, yy, 3, 1); sg.fillRect(b.x + n.dx, yy - 1, 1, 3); }
+    }
+    // 成長の筋：土の粒をふくんだ、うすい茶色の層
+    if (!broken) b.bands.forEach((f, k) => { const y = BASE - hh * f; sg.fillStyle = 'rgba(150,120,95,.28)'; sg.fillRect(b.x, y, b.w, 1);
+      for (let i = 0; i < b.w; i += 2.2){ if ((i * 7 + k * 3) % 5 < 2){ sg.fillStyle = 'rgba(90,70,55,.6)'; sg.fillRect(b.x + i, y - 0.5, 1, 1); } } });
+    // 泥を踏んだ所：つやのある、ぬかるんだ泥の層（白いかけらは出ない）
+    if (b.muddy && (flat || broken)){ const lh = Math.max(5, hh + 3); const mg = sg.createLinearGradient(0, BASE - lh, 0, BASE);
+      mg.addColorStop(0, 'rgba(72,56,44,.97)'); mg.addColorStop(1, 'rgba(40,31,26,.97)'); sg.fillStyle = mg; sg.fillRect(b.x - 0.8, BASE - lh, b.w + 1.6, lh);
+      sg.fillStyle = 'rgba(175,195,220,.35)'; sg.fillRect(b.x - 0.5, BASE - lh, b.w + 1, 0.9);                                    // 泥の表面の水の光
+      for (let i = 0; i < b.w; i += 3){ sg.fillStyle = 'rgba(95,76,60,.7)'; sg.fillRect(b.x + i, BASE - lh + 2 + (i * 7) % Math.max(1, lh - 3), 1.5, 1); } }
+    // 下まで踏まれた所：砕けた氷と土が押し固められた、濡れたような暗い層
+    else if (flat){ const lh = Math.max(4, hh + 2); sg.fillStyle = 'rgba(52,40,34,.95)'; sg.fillRect(b.x - 0.5, BASE - lh, b.w + 1, lh);
+      for (let i = 0; i < b.w * 2; i++){ const px = b.x + ((i * 3.7) % b.w), py = BASE - ((i * 5.3) % lh); sg.fillStyle = (i % 3) ? 'rgba(200,215,230,.35)' : 'rgba(120,96,78,.6)'; sg.fillRect(px, py, 1.2, 1); }
+      sg.fillStyle = 'rgba(210,225,240,.25)'; sg.fillRect(b.x, BASE - lh, b.w, 0.8); }
+    // つぶれた所：折れた針の山
+    else if (broken){ if (!b.pile) b.pile = Array.from({ length: Math.round(b.w * 3) }, () => [rnd(0, b.w), rnd(0, 1), rnd(0, Math.PI), rnd(2, 7)]);
+      b.pile.forEach(([px, py, ang, l]) => { const y = BASE - py * hh * 0.9; sg.strokeStyle = 'rgba(225,238,252,.75)'; sg.lineWidth = 0.7; sg.beginPath(); sg.moveTo(b.x + px - Math.cos(ang) * l/2, y - Math.sin(ang) * l/2); sg.lineTo(b.x + px + Math.cos(ang) * l/2, y + Math.sin(ang) * l/2); sg.stroke(); }); }
+  });
+  // 土のふた：束の上にのった、ひと続きの土の層。束の間では少したわむ。粒と霜のきらきら
+  const topY = new Float32Array(SW + 1);
+  for (let x = 0; x <= SW; x++){ const b = bundles.find(b => x >= b.x && x <= b.x + b.w);
+    if (b) topY[x] = BASE - hNow(b);
+    else { const L = bundles.filter(b => b.x + b.w < x).pop(), R = bundles.find(b => b.x > x); const yl = L ? BASE - hNow(L) : BASE - 100, yr = R ? BASE - hNow(R) : yl; topY[x] = (yl + yr) / 2 + 2.5; } }
+  for (let k = 0; k < 2; k++) for (let x = 1; x < SW; x++) topY[x] = (topY[x - 1] + topY[x] * 2 + topY[x + 1]) / 4;
+  sg.save(); sg.beginPath(); sg.moveTo(0, topY[0] + 1);
+  for (let x = 0; x <= SW; x += 1) sg.lineTo(x, topY[x] + 1);
+  for (let x = SW; x >= 0; x -= 2){ const th = 12 + Math.sin(x * 0.31) * 1.6 + Math.sin(x * 1.7) * 1.1; sg.lineTo(x, topY[x] - th); }
+  sg.closePath(); sg.clip();
+  sg.drawImage(soilTex, 0, 0); sg.drawImage(soilTex, 0, 120);
+  // 濡れた所の土は暗くなる
+  bundles.forEach(b => { const wv = Math.max(b.wet, b.melt * 0.9); if (wv > 0.03){ sg.fillStyle = `rgba(20,14,12,${0.45 * wv})`; sg.fillRect(b.x - 3, 0, b.w + 6, SH); } });
+  // 上のふちの明るさ、下のふちの影
+  for (let x = 0; x <= SW; x += 2){ const th = 12 + Math.sin(x * 0.31) * 1.6 + Math.sin(x * 1.7) * 1.1;
+    sg.fillStyle = 'rgba(255,236,210,.14)'; sg.fillRect(x, topY[x] - th, 2, 2.5); sg.fillStyle = 'rgba(18,10,6,.45)'; sg.fillRect(x, topY[x] - 2, 2, 3.5); }
+  sg.restore();
+  // 土についた霜の粒が、ちらちら光る
+  for (let i = 0; i < 14; i++){ const x = (i * 53.7) % SW, th = 12 + Math.sin(x * 0.31) * 1.6, y = topY[x | 0] - th * (0.15 + ((i * 0.37) % 0.8));
+    const v = Math.sin(now / 280 + i * 1.9); if (v > 0.9){ sg.fillStyle = `rgba(245,250,255,${(v - 0.9) * 6})`; sg.fillRect(x, y, 1.3, 1.3); if (v > 0.96){ sg.fillRect(x - 1.5, y + 0.4, 4.3, 0.6); sg.fillRect(x + 0.4, y - 1.5, 0.6, 4.3); } } }
+  // 泥の盛り上がり（泥を踏んだ所の両わき）
+  bundles.forEach(b => { if ((b.mudRim || 0) > 0.02){ sg.fillStyle = `rgba(66,50,40,${0.9 * b.mudRim})`; sg.beginPath(); sg.ellipse(b.x + b.w / 2, BASE - hNow(b) - 10, b.w * 0.7, 3 * b.mudRim, 0, Math.PI, 0); sg.fill(); } });
+  // 溶けた水：つぶれた所から地面ににじみ、まわりへ広がる
+  bundles.forEach(b => { if (b.wet < 0.03) return; const wh = 4 + b.wet * 10;
+    // 根もとの土が水を吸って、暗く濡れる
+    const gr = sg.createLinearGradient(0, BASE - wh * 2, 0, BASE + 10); gr.addColorStop(0, 'rgba(30,36,46,0)'); gr.addColorStop(0.5, `rgba(24,30,40,${0.45 * b.wet})`); gr.addColorStop(1, `rgba(16,20,28,${0.8 * b.wet})`);
+    sg.fillStyle = gr; sg.fillRect(b.x - 2, BASE - wh * 2, b.w + 4, wh * 2 + 10);
+    // 水たまり（地面の上にたまった水と、その光）
+    const ph = Math.sin(now / 260 + b.x * 0.2);
+    sg.fillStyle = `rgba(70,95,125,${0.55 * b.wet})`; sg.fillRect(b.x - 2, BASE - 2 - b.wet * 2, b.w + 4, 2 + b.wet * 2);
+    sg.fillStyle = `rgba(215,232,250,${(0.35 + 0.2 * ph) * b.wet})`; sg.fillRect(b.x - 2, BASE - 2 - b.wet * 2, b.w + 4, 0.8);
+  });
+  bundles.forEach(b => { if ((b.ice || 0) > 0.03){ sg.fillStyle = `rgba(215,230,245,${0.35 * b.ice})`; sg.fillRect(b.x - 1.5, BASE - 3, b.w + 3, 3); } });
+  drips.forEach(d => { sg.fillStyle = `rgba(190,215,240,${d.life * 0.8})`; sg.fillRect(d.x, d.y, 1, 2); });
+  // くつ底
+  if (sideSole){ const { x0, w, y } = sideSole; sg.fillStyle = 'rgba(25,22,28,.92)'; sg.beginPath(); sg.roundRect(x0 - 3, y - 70, w + 6, 70, [6,6,10,10]); sg.fill();
+    sg.fillStyle = 'rgba(60,52,64,.9)'; for (let i = 0; i < Math.floor(w / 9); i++) sg.fillRect(x0 + 2 + i * 9, y - 4, 6, 4); }
+  frags.forEach(f => { sg.strokeStyle = `rgba(228,242,255,${Math.max(0, f.life) * 0.9})`; sg.lineWidth = 0.9; sg.beginPath(); sg.moveTo(f.x - Math.cos(f.ang) * f.len/2, f.y - Math.sin(f.ang) * f.len/2); sg.lineTo(f.x + Math.cos(f.ang) * f.len/2, f.y + Math.sin(f.ang) * f.len/2); sg.stroke(); });
+  mud.forEach(d => { if (d.v !== 'side') return; sg.fillStyle = d.water ? `rgba(170,195,225,${d.life * 0.8})` : `rgba(62,46,36,${d.life})`; sg.beginPath(); sg.arc(d.x, d.y, d.r, 0, 7); sg.fill(); });
+  crumbs.forEach(c => { sg.fillStyle = c.ice ? `rgba(238,246,255,${Math.max(0,c.life)})` : `rgba(115,88,64,${Math.max(0,c.life)})`; sg.fillRect(c.x, c.y, 1.4, 1.4); });
+}
+function sideTopAt(x){ const b = bundles.find(b => x >= b.x - 1 && x <= b.x + b.w + 1); return b ? BASE - hNow(b) - 12 : BASE - 104; }
+
+// ===================== 上から（地面の表面） =====================
+const topBase = document.createElement('canvas'); topBase.width = W; topBase.height = H; const tb = topBase.getContext('2d');
+const topCv = document.createElement('canvas'); topCv.width = W; topCv.height = H; const tg = topCv.getContext('2d');
+let prints = [], glints = [], topSpray = [], topSole = null, topDirty = true;
+(function buildTopBase(){
+  tb.drawImage(soilTex, 0, 0);
+  const pts = []; let tries = 0;
+  while (pts.length < 38 && tries++ < 3000){ const q = [rnd(-10, W + 10), rnd(-10, H + 10)]; if (pts.every(p => (p[0]-q[0])**2 + (p[1]-q[1])**2 > 26*26)) pts.push(q); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const jx = x + Math.sin(y * 0.21 + x * 0.05) * 2.2 + Math.sin(y * 0.67) * 0.8, jy = y + Math.sin(x * 0.19 - y * 0.04) * 2.2;
+    let d1 = 1e9, d2 = 1e9; for (const p of pts){ const d = (p[0]-jx)**2 + (p[1]-jy)**2; if (d < d1){ d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    const e = Math.sqrt(d2) - Math.sqrt(d1);
+    if (e < 0.7){ tb.fillStyle = (x * 7 + y * 13) % 5 === 0 ? 'rgba(225,238,250,.8)' : 'rgba(18,10,6,.7)'; tb.fillRect(x, y, 1, 1); }
+    else if (e < 2.4){ tb.fillStyle = `rgba(20,12,8,${0.3 - (e - 0.7) * 0.15})`; tb.fillRect(x, y, 1, 1); }
+  }
+  for (let i = 0; i < 60; i++) glints.push({ x: rnd(0, W), y: rnd(0, H), ph: rnd(0, 6.28) });
+})();
+const SOLE = [[0,-30],[8,-29],[13,-24],[14,-14],[12,-4],[11,6],[12,16],[11,25],[6,31],[-2,32],[-8,28],[-10,18],[-10,6],[-12,-6],[-13,-18],[-10,-27],[-5,-30]];
+function solePath(g, x, y, rot, flip, sc = 1){ g.beginPath(); SOLE.forEach(([px, py], i) => { const X = (flip ? -px : px) * sc, Y = py * sc; const rx = x + X * Math.cos(rot) - Y * Math.sin(rot), ry = y + X * Math.sin(rot) + Y * Math.cos(rot); i ? g.lineTo(rx, ry) : g.moveTo(rx, ry); }); g.closePath(); }
+function drawPrint(g, p){
+  const rg = p.regrow || 0, s = Math.min(1, p.depth) * (1 - Math.max(0, rg - 0.35) / 0.65);   // 伸び直すにつれて、くぼみが浅くなる
+  if (s <= 0.02) return;
+  if (p.wet > 0.02){ const rr = 26 + p.wet * 26; const gr = g.createRadialGradient(p.x, p.y, 8, p.x, p.y, rr); gr.addColorStop(0, `rgba(28,24,26,${0.55 * p.wet})`); gr.addColorStop(1, 'rgba(28,24,26,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(p.x, p.y, rr * 0.8, rr * 1.15, p.rot, 0, Math.PI * 2); g.fill(); }
+  if (p.mud){
+    let r3 = p.seed * 3 % 2147483647; const R3 = () => (r3 = (r3 * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 30; i++){ const a = R3() * 6.28, d = 24 + R3() * 18; g.fillStyle = `rgba(48,36,30,${(0.5 + R3() * 0.4) * s})`; g.beginPath(); g.arc(p.x + Math.cos(a) * d * 0.8, p.y + Math.sin(a) * d * 1.1, 0.8 + R3() * 2.2, 0, 7); g.fill(); }   // 泥はね
+    g.save(); solePath(g, p.x, p.y, p.rot, p.flip, 1.12); g.fillStyle = `rgba(70,54,42,${0.8 * s})`; g.fill(); g.restore();                         // 盛り上がったふち
+    g.save(); solePath(g, p.x, p.y, p.rot, p.flip, 1.12); g.strokeStyle = `rgba(150,130,110,${0.35 * s})`; g.lineWidth = 1.2; g.stroke(); g.restore();
+    g.save(); solePath(g, p.x, p.y, p.rot, p.flip); g.clip(); g.fillStyle = `rgba(32,26,24,${0.92 * s})`; g.fillRect(p.x - 20, p.y - 36, 40, 72);
+    const wg = g.createLinearGradient(p.x - 14, p.y - 30, p.x + 14, p.y + 30); wg.addColorStop(0, `rgba(150,175,205,${0.3 * s})`); wg.addColorStop(0.6, `rgba(50,62,80,${0.25 * s})`); wg.addColorStop(1, `rgba(120,145,175,${0.15 * s})`);
+    g.fillStyle = wg; g.beginPath(); g.ellipse(p.x, p.y + 6, 9, 20, p.rot, 0, 7); g.fill();          // しみ出した水
+    g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = `rgba(15,10,8,${0.3 * s})`; for (let i = -26; i < 28; i += 6) g.fillRect(-12, i, 24, 1.5); g.restore();
+    return;
+  }
+  g.save(); solePath(g, p.x, p.y, p.rot, p.flip); g.clip(); g.globalAlpha = 0.45 + s * 0.45; g.drawImage(soilDark, 0, 0); g.globalAlpha = 1;
+  g.translate(p.x, p.y); g.rotate(p.rot); g.fillStyle = `rgba(15,10,8,${0.25 + s * 0.3})`; for (let i = -28; i < 30; i += 5) g.fillRect(-14, i, 28, 2); g.restore();
+  g.save(); solePath(g, p.x, p.y, p.rot, p.flip); g.strokeStyle = `rgba(10,6,4,${(0.3 + s * 0.4) * (1 - rg)})`; g.lineWidth = 2 + rg * 3; g.filter = rg > 0.1 ? `blur(${rg * 2}px)` : 'none'; g.stroke(); g.restore();
+  // 夜：くぼみの中に、霜の白い粒が少しずつ増えていく（そのあと土が持ち上がって、見えなくなる）
+  if (rg > 0.02){ let r2 = p.seed * 7 % 2147483647; const R2 = () => (r2 = (r2 * 16807) % 2147483647) / 2147483647;
+    g.save(); solePath(g, p.x, p.y, p.rot, p.flip); g.clip(); const n = Math.round(140 * Math.min(1, rg * 1.6)), a = rg < 0.6 ? 0.8 : 0.8 * (1 - (rg - 0.6) / 0.4);
+    for (let i = 0; i < n; i++){ g.fillStyle = `rgba(230,240,252,${a * (0.4 + R2() * 0.6)})`; g.fillRect(p.x - 16 + R2() * 32, p.y - 32 + R2() * 64, 0.8 + R2() * 1.2, 0.8 + R2() * 1.2); }
+    g.restore(); }
+  // ふちに押し出された氷と、まわりのひび（決まった乱数で、何度描いても同じ形）
+  let r = p.seed; const R = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 40 + s * 100; i++){ const a = R() * 6.28, rr = (13 + R() * 9) * (1 + 0.9 * Math.abs(Math.sin(a)));
+    g.fillStyle = `rgba(${215 + R()*35},${230 + R()*22},255,${(0.4 + R() * 0.55) * s})`; g.fillRect(p.x + Math.cos(a + p.rot) * rr * 0.75, p.y + Math.sin(a + p.rot) * rr * 1.1, 0.8 + R() * 1.4, 0.8 + R() * 1.4); }
+  if (p.wet > 0.3){ g.save(); solePath(g, p.x, p.y, p.rot, p.flip); g.clip(); const pg = g.createLinearGradient(p.x - 16, p.y - 30, p.x + 16, p.y + 30); pg.addColorStop(0, `rgba(170,195,220,${0.16 * p.wet})`); pg.addColorStop(0.5, `rgba(60,75,95,${0.1 * p.wet})`); pg.addColorStop(1, `rgba(150,175,205,${0.08 * p.wet})`); g.fillStyle = pg; g.fillRect(p.x - 20, p.y - 34, 40, 68);   // 水たまりに映る、にぶい空の光
+    g.fillStyle = `rgba(230,240,255,${0.35 * p.wet})`; g.fillRect(p.x - 5, p.y - 12, 1.5, 7); g.restore(); }
+  g.strokeStyle = `rgba(15,10,6,${0.55 * s})`; g.lineWidth = 0.9;
+  for (let i = 0; i < 4 + s * 6; i++){ let a = R() * 6.28, px = p.x + Math.cos(a) * 16, py = p.y + Math.sin(a) * 24; g.beginPath(); g.moveTo(px, py);
+    for (let k = 0; k < 4; k++){ a += (R() - 0.5); px += Math.cos(a) * (4 + R() * 5); py += Math.sin(a) * (4 + R() * 5); g.lineTo(px, py); } g.stroke(); }
+}
+// 濡れた地面のまだら（溶けかたにむらを出す）
+const wetMask = document.createElement('canvas'); wetMask.width = W; wetMask.height = H;
+(function(){ const g = wetMask.getContext('2d'), s = document.createElement('canvas'); s.width = 24; s.height = 24; const sg2 = s.getContext('2d');
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++){ sg2.fillStyle = `rgba(22,16,14,${rnd(0.3, 1)})`; sg2.fillRect(x, y, 1, 1); }
+  g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, W, H); })();
+function renderTop(){
+  tg.drawImage(topBase, 0, 0);
+  if (topMelt > 0.01){ tg.globalAlpha = Math.min(0.7, topMelt * 0.75); tg.drawImage(wetMask, 0, 0); tg.globalAlpha = 1;
+    // 濡れた土の、にぶいつや
+    if (topMelt > 0.3){ tg.fillStyle = `rgba(190,205,225,${(topMelt - 0.3) * 0.12})`; for (let i = 0; i < 40; i++) tg.fillRect((i * 61) % W, (i * 37) % H, 6, 1); } }
+  prints.forEach(p => drawPrint(tg, p)); topDirty = false;
+}
+
+// ===================== 踏む（どちらの面でも同じ流れ：パキッ → 一瞬止まる → ザクザク → 押すほど沈む） =====================
+let press = null, footFlip = false;
+function startPress(where){
+  if (press) return; audio(); footFlip = !footFlip;
+  press = { ...where, t: 0, held: true, stage: 0, lastGrind: 0 };
+  const muddy = list => list.length > 0 && list.filter(b => b.melt > 0.5 || b.muddy).length > list.length / 2;   // 溶けてシャーベット状になった束が、半分より多いとき
+  if (where.side){ const w = 58; press.x0 = Math.max(2, Math.min(SW - w - 2, where.sx - w / 2)); press.w = w; press.hit = bundles.filter(b => b.x + b.w > press.x0 && b.x < press.x0 + w); press.mud = muddy(press.hit); }
+  if (where.top){ press.print = { x: where.tx, y: where.ty, rot: rnd(-0.35, 0.35), flip: footFlip, depth: 0, wet: 0, seed: (Math.random() * 1e9 | 0) + 1 }; prints.push(press.print);
+    // 上から：地面全体がかなり溶けているか、すでに水のたまった足あとの上を踏んだときだけ、泥
+    const onPuddle = prints.some(q => q !== press.print && q.wet > 0.5 && Math.hypot(q.x - where.tx, q.y - where.ty) < 26);
+    if (topMelt > 0.6 || onPuddle || (where.side && press.mud)){ press.mud = true; press.print.mud = 1; } }
+}
+function crush(amount, power){
+  const p = press; let th = 0.5;
+  if (p.hit && p.hit.length){ th = 0;
+    p.hit.forEach(b => { const before = b.comp; b.comp = Math.min(1, b.comp + amount * rnd(0.7, 1.2)); b.lean = rnd(-1, 1); th += b.th;
+      const n = p.mud ? 0 : Math.round(b.w * (b.comp > 0.3 && before <= 0.3 ? 0.9 : 0.25) * power); if (p.mud){ b.wet = Math.min(1, b.wet + 0.15); b.muddy = true; }
+      for (let i = 0; i < n; i++) frags.push({ x: b.x + rnd(0, b.w), y: BASE - rnd(10, hNow(b) + 8), vx: rnd(-1.8, 1.8) + (b.x - (p.x0 + p.w/2)) * 0.02, vy: rnd(-3.4, -0.6) * power, len: rnd(3, 10), ang: rnd(0, Math.PI), va: rnd(-0.3, 0.3), life: 1 }); });
+    th /= p.hit.length;
+    if (p.mud){ const ends = [bundles[bundles.indexOf(p.hit[0]) - 1], bundles[bundles.indexOf(p.hit[p.hit.length - 1]) + 1]]; ends.forEach(e => { if (e) e.mudRim = Math.min(1, (e.mudRim || 0) + 0.35 * power + 0.1); }); }
+    if (!p.mud) for (let i = 0; i < 16 * power; i++) crumbs.push({ x: rnd(p.x0, p.x0 + p.w), y: sideTopAt(p.x0 + p.w/2) - 2, vx: rnd(-1.3, 1.3), vy: rnd(-2, -0.3), life: 1, ice: Math.random() < 0.55 });
+  }
+  if (p.print){ p.print.depth = Math.min(1.4, p.print.depth + amount * 1.3); topDirty = true; th = thickAt(p.tx);
+    if (!p.mud) for (let i = 0; i < 30 * power; i++){ const a = rnd(0, 6.28); topSpray.push({ x: p.tx + Math.cos(a) * 14, y: p.ty + Math.sin(a) * 20, vx: Math.cos(a) * rnd(0.6, 2.2), vy: Math.sin(a) * rnd(0.6, 2.2), life: 1, ice: Math.random() < 0.7 }); } }
+  return th;
+}
+function splash(p, power){
+  if (p.side){ const y = sideTopAt(p.x0 + p.w / 2) + 6;
+    for (let i = 0; i < 26 * power; i++){ const side = Math.random() < 0.5 ? -1 : 1; mud.push({ v: 'side', x: side < 0 ? p.x0 + rnd(-2, 6) : p.x0 + p.w + rnd(-6, 2), y, vx: side * rnd(0.6, 2.6), vy: rnd(-2.8, -0.8), life: 1, water: Math.random() < 0.4, r: rnd(0.8, 2) }); } }
+  if (p.top){ for (let i = 0; i < 34 * power; i++){ const a = rnd(0, 6.28); mud.push({ v: 'top', x: p.tx + Math.cos(a) * 12, y: p.ty + Math.sin(a) * 22, vx: Math.cos(a) * rnd(0.8, 3), vy: Math.sin(a) * rnd(0.8, 3), life: 1, water: Math.random() < 0.4, r: rnd(0.8, 2.2) }); } }
+}
+function updatePress(dt){
+  const p = press; if (!p) return; p.t += dt;
+  if (p.mud){
+    if (p.stage === 0){ if (p.t > 0.08){ p.stage = 2; p.lastGrind = p.t; crush(0.35, 0.3); squelch(1); splash(p, 1); } }
+    else if (p.stage === 2){ if (p.held && p.t - p.lastGrind > 0.16){ p.lastGrind = p.t; crush(0.08, 0.2); mudGrind(); splash(p, 0.25); }
+      if (!p.held && p.t > 0.25){ p.stage = 3; p.lift = 0; suction(); } }
+    else { p.lift += dt; if (p.lift > 0.3){ press = null; sideSole = null; topSole = null; return; } }
+  }
+  else if (p.stage === 0){ if (p.t > 0.08){ p.stage = 1; crush(0.12, 0.5); crackSound(); } }
+  else if (p.stage === 1){ if (p.t > 0.15){ p.stage = 2; const th = crush(0.3, 1); crunchSound(th, 1); freeze = 0.06; p.lastGrind = p.t;
+      if (p.hit) bundles.forEach(b => { if (p.hit.includes(b)) return; const d = Math.min(Math.abs(b.x + b.w/2 - p.x0), Math.abs(b.x + b.w/2 - (p.x0 + p.w))); if (d < 18) delayed.push({ b, at: p.t + rnd(0.08, 0.3), amt: rnd(0.05, 0.15) }); }); } }
+  else if (p.stage === 2){ if (p.held && p.t - p.lastGrind > 0.11){ p.lastGrind = p.t; const th = crush(0.08, 0.45); if (th > 0.5) dryGrains(16, 0.08, 600, 9000, 0.1); else dryGrains(9, 0.08, 2500, 10000, 0.16); }
+    if (!p.held && p.t > 0.25){ p.stage = 3; p.lift = 0; } }
+  else { p.lift += dt; if (p.lift > 0.3){ press = null; sideSole = null; topSole = null; return; } }
+  delayed = delayed.filter(d => { if (p.t < d.at) return true; d.b.comp = Math.min(1, d.b.comp + d.amt); d.b.lean = rnd(-1, 1); if (Math.random() < 0.4) dryGrains(3, 0.02, 2000, 9000, 0.09); return false; });
+  // くつ底の位置
+  if (p.side){ const surf = sideTopAt(p.x0 + p.w / 2) + 2; let y;
+    if (p.stage === 0) y = -20 + (p.t / 0.08) * (surf + 20); else if (p.stage < 3) y = surf; else y = surf - p.lift * p.lift * 900;
+    sideSole = { x0: p.x0, w: p.w, y }; }
+  if (p.top){ const near = p.stage === 0 ? p.t / 0.08 : (p.stage < 3 ? 1 : Math.max(0, 1 - p.lift / 0.3)); topSole = { x: p.tx, y: p.ty, rot: p.print.rot, flip: p.print.flip, near }; }
+}
+
+// ===================== 夜（暗くする）で伸びる・日（とても明るくする）で溶ける =====================
+let dark = false, sun = false, darkK = 0, sunK = 0;
+let topMelt = 0;           // 上から見た地面の、溶けて濡れた度合い
+function weather(dt){
+  darkK += ((dark ? 1 : 0) - darkK) * Math.min(1, dt * 2); sunK += ((sun ? 1 : 0) - sunK) * Math.min(1, dt * 2);
+  if (sunK > 0.3){
+    // 日が当たると、どの霜柱も溶け始める。光の来る左上ほど早く、つぶれて砕けた所はもっと早い。濡れたとなりも早まる
+    bundles.forEach((b, i) => {
+      const L = bundles[i - 1], R = bundles[i + 1], nb = Math.max(L ? L.wet : 0, R ? R.wet : 0);
+      const rate = 0.05 + (1 - b.x / SW) * 0.04 + b.comp * 0.18 + nb * 0.08 + (b.th < 0.4 ? 0.03 : 0);   // 細い霜柱ほど早く溶ける
+      b.melt = Math.min(1, b.melt + dt * rate * sunK);
+      b.wet = Math.min(1, Math.max(b.wet, b.melt * 0.85) + (nb > b.wet + 0.1 ? dt * 0.2 * nb : 0));
+      // 溶けて支えが弱くなった束は、少しずつ傾く
+      if (b.melt > 0.3){ const target = (L ? L.lean : 0) * 0.5 + (R ? R.lean : 0) * 0.5 + (b.x < SW / 2 ? 0.4 : -0.4) * b.melt; b.lean += (target - b.lean) * dt * 1.2; b.lean = Math.max(-1.6, Math.min(1.6, b.lean)); }
+      if (b.melt > 0.2 && Math.random() < dt * (0.6 + b.melt * 2)) drips.push({ x: b.x + rnd(0, b.w), y: BASE - hNow(b) + rnd(0, 6), life: 1 });
+    });
+    topMelt = Math.min(1, topMelt + dt * 0.07 * sunK);
+    prints.forEach(p => { p.wet = Math.min(1, p.wet + dt * 0.3 * sunK); });
+    topDirty = true;
+  }
+  if (darkK > 0.3){
+    // 夜：まず水が凍り（濡れた所が白っぽくなる）、そのあと霜柱が根もとから伸びて、土を押し上げる
+    bundles.forEach(b => {
+      if (b.wet > 0){ b.wet = Math.max(0, b.wet - dt * 0.35 * darkK); b.ice = Math.min(1, (b.ice || 0) + dt * 0.5 * darkK); }
+      if (b.wet < 0.3){ if (b.melt > 0) b.melt = Math.max(0, b.melt - dt * 0.22 * darkK); if (b.comp > 0){ b.comp = Math.max(0, b.comp - dt * 0.22 * darkK); if (b.comp < 0.3){ b.pile = null; b.muddy = false; } } b.lean *= (1 - dt * 0.6); }
+      if (b.comp === 0 && b.melt === 0) b.ice = Math.max(0, (b.ice || 0) - dt * 0.3);
+      if (b.mudRim) b.mudRim = Math.max(0, b.mudRim - dt * 0.2 * darkK);
+    });
+    topMelt = Math.max(0, topMelt - dt * 0.12 * darkK);
+    prints.forEach(p => { p.wet = Math.max(0, p.wet - dt * 0.3 * darkK); if (p.wet < 0.3) p.regrow = Math.min(1, (p.regrow || 0) + dt * 0.18 * darkK); });
+    topDirty = true;
+  }
+  drips = drips.filter(d => { d.y += dt * 30; d.life -= dt * 1.2; return d.life > 0 && d.y < BASE; });
+  prints = prints.filter(p => (p.regrow || 0) < 1 || p === (press && press.print));
+}
+
+// ===================== 角度：上の面（地面）と、手前の面（断面）を組み合わせる =====================
+let layout = null;
+function compose(now){
+  const e = tiltShow * Math.PI / 180, topH = 240 * Math.sin(e), sideH = 190 * Math.cos(e);
+  const total = topH + sideH, s = Math.min(1, 236 / Math.max(1, total)), bw = 240 * s, x0 = (W - bw) / 2, y0 = (H - total * s) / 2;
+  layout = { s, x0, y0, topH: topH * s, sideH: sideH * s };
+  ctx.fillStyle = '#07090d'; ctx.fillRect(0, 0, W, H);
+  // 上の面
+  if (topH > 0.5){
+    if (topDirty) renderTop();
+    const persp = 0.22 * Math.cos(e) * Math.sin(e) * 2;   // 斜めのときだけ、奥を細く
+    const rows = 60, rh = 240 / rows;
+    for (let r = 0; r < rows; r++){ const f = 1 - persp * (1 - r / rows), w = bw * f, dy = topH * s * r / rows, dh = topH * s / rows + 0.6;
+      ctx.drawImage(topCv, 0, r * rh, 240, rh, x0 + (bw - w) / 2, y0 + dy, w, dh); }
+    if (turn){ ctx.fillStyle = `rgba(0,0,0,${0.35 * Math.cos(e)})`; ctx.fillRect(x0, y0, bw, topH * s); }   // 回っている途中は、上の面が少し暗い
+    ctx.save(); ctx.translate(x0, y0); ctx.scale(s, topH * s / 240);
+    glints.forEach(g => { if (prints.some(p => p.depth > 0.2 && (p.x - g.x)**2 + (p.y - g.y)**2 < 900)) return; const v = Math.sin(now / 300 + g.ph);
+      if (v > 0.9){ ctx.fillStyle = `rgba(255,255,255,${(v - 0.9) * 9})`; ctx.fillRect(g.x - 1, g.y, 3, 1); ctx.fillRect(g.x, g.y - 1, 1, 3); } });
+    mud.forEach(d => { if (d.v !== 'top') return; ctx.fillStyle = d.water ? `rgba(170,195,225,${d.life * 0.8})` : `rgba(55,40,32,${d.life})`; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill(); });
+    topSpray.forEach(t => { ctx.fillStyle = t.ice ? `rgba(240,248,255,${Math.max(0,t.life)})` : `rgba(120,95,70,${Math.max(0,t.life)})`; ctx.fillRect(t.x, t.y, 1.8, 1.8); });
+    if (topSole){ ctx.globalAlpha = 0.15 + topSole.near * 0.55; solePath(ctx, topSole.x + (1 - topSole.near) * 10, topSole.y + (1 - topSole.near) * 14, topSole.rot, topSole.flip, 1.6 - topSole.near * 0.6); ctx.fillStyle = '#120e12'; ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.restore();
+    // 手前のふちに、ほんの少し明るい線（土の切り口）
+    ctx.fillStyle = 'rgba(255,235,210,.12)'; ctx.fillRect(x0, y0 + topH * s - 1, bw, 1);
+  }
+  // 手前の面（断面）：ふちを上の面の手前のふちにそろえる
+  if (sideH > 0.5){
+    drawSideLayer(now);
+    const crustLine = BASE - 126;   // 断面の絵の中で、土の上面のおよその高さ
+    const srcY = topH > 0.5 ? crustLine : 0, srcH = SH - srcY;
+    ctx.drawImage(sideCv, 0, srcY, SW, srcH, x0, y0 + topH * s - 2, bw, sideH * s * (srcH / 190) + 2);   // 上の面と2ドット重ねて、すき間をなくす
+    if (turn){ ctx.fillStyle = `rgba(0,0,0,${0.3 * Math.sin(e)})`; ctx.fillRect(x0, y0 + topH * s, bw, sideH * s * (srcH / 190)); }
+  }
+  // 夜の暗さ
+  if (darkK > 0.01){ ctx.fillStyle = `rgba(8,14,34,${darkK * 0.62})`; ctx.fillRect(0, 0, W, H); }
+  if (sunK > 0.01){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(0, 0, W * 0.6, H);
+    g.addColorStop(0, `rgba(255,225,170,${sunK * 0.22})`); g.addColorStop(1, 'rgba(255,225,170,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+}
+
+// ===================== 入力 =====================
+function pick(e){
+  const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H, L = layout;
+  if (!L) return null; const lx = (px - L.x0) / L.s; if (lx < 0 || lx > 240) return null;
+  if (L.topH > 4 && py >= L.y0 && py < L.y0 + L.topH){ const ty = (py - L.y0) / L.topH * 240; const w = { top: true, tx: lx, ty };
+    if (ty > 200 && L.sideH > 4) Object.assign(w, { side: true, sx: lx }); return w; }          // 手前のふち近くなら、断面もつぶれる
+  if (L.sideH > 4 && py >= L.y0 + L.topH){ const w = { side: true, sx: lx }; if (L.topH > 4) Object.assign(w, { top: true, tx: lx, ty: rnd(214, 228) }); return w; }
+  return null;
+}
+function randomWhere(){ const L = layout; const sideMostly = !L || L.sideH > L.topH; const x = rnd(30, 210);
+  return sideMostly ? (L && L.topH > 4 ? { side: true, sx: x, top: true, tx: x, ty: rnd(214, 228) } : { side: true, sx: x }) : { top: true, tx: x, ty: rnd(40, 200) }; }
+cv.addEventListener('pointerdown', e => { e.preventDefault(); if (turn) return; const w = pick(e); if (w) startPress(w); });
+const release = () => { if (press) press.held = false; };
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+function switchView(){ if (turn || press) return; view = view === 'side' ? 'top' : 'side'; turn = { t: 0, from: tiltShow, to: view === 'top' ? 90 : 0 }; }
+document.getElementById('btnA').addEventListener('click', switchView);
+document.getElementById('btnB').addEventListener('pointerdown', e => { e.preventDefault(); if (!turn) startPress(randomWhere()); });
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat){ e.preventDefault(); if (!turn) startPress(randomWhere()); } if (e.code === 'KeyA' && !e.repeat) switchView(); });
+addEventListener('keyup', e => { if (e.code === 'Space') release(); });
+function holdBtn(id, on){ const el = document.getElementById(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); on(true); el.setAttribute('aria-pressed', 'true'); });
+  const off = () => { on(false); el.setAttribute('aria-pressed', 'false'); }; el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off); }
+holdBtn('dark', v => dark = v); holdBtn('sun', v => sun = v);
+document.getElementById('snd').addEventListener('click', e => { soundOn = !soundOn; e.target.textContent = soundOn ? '音 ON' : '音 OFF'; });
+
+// ===================== ループ =====================
+let last = performance.now();
+function frame(now){
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (turn){ turn.t += dt; const k = Math.min(1, turn.t / 0.5), ez = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; tiltShow = turn.from + (turn.to - turn.from) * ez; if (k >= 1){ tiltShow = turn.to; turn = null; } }
+  if (freeze > 0){ freeze -= dt; dt = 0; }
+  updatePress(dt); weather(dt);
+  frags = frags.filter(f => { f.vy += 9 * dt; f.x += f.vx * dt * 40; f.y += f.vy * dt * 40; f.ang += f.va; f.life -= dt * 0.8; if (f.y > BASE - 2){ f.y = BASE - 2; f.vx *= 0.5; f.vy *= -0.2; } return f.life > 0; });
+  crumbs = crumbs.filter(c => { c.vy += 6 * dt; c.x += c.vx * dt * 40; c.y += c.vy * dt * 40; c.life -= dt * 1.3; return c.life > 0; });
+  mud = mud.filter(d => { if (d.v === 'side'){ d.vy += 8 * dt; d.x += d.vx * dt * 40; d.y += d.vy * dt * 40; if (d.y > BASE - 1){ d.y = BASE - 1; d.vx = 0; d.vy = 0; } } else { d.x += d.vx * dt * 40; d.y += d.vy * dt * 40; d.vx *= 0.86; d.vy *= 0.86; } d.life -= dt * 0.5; return d.life > 0; });
+  topSpray = topSpray.filter(t => { t.x += t.vx * dt * 40; t.y += t.vy * dt * 40; t.vx *= 0.9; t.vy *= 0.9; t.life -= dt * 1.6; return t.life > 0; });
+  compose(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__S = { testSquelch: () => { audio(); squelch(1); }, testFrost: (th) => { audio(); crackSound(); crunchSound(th, 1); }, testAll: () => { audio(); squelch(1); mudGrind(); suction(); }, get mudNow(){ return press ? !!press.mud : null; }, switchView, get turning(){ return !!turn; }, setTiltShow: v => { tiltShow = v; turn = { t: 0, from: v, to: v }; }, pressAt: (px, py) => { const r = cv.getBoundingClientRect(); const w = pick({ clientX: r.left + px / W * r.width, clientY: r.top + py / H * r.height }); if (w) startPress(w); return w; },
+  release, dark: v => dark = v, sun: v => sun = v, state: () => ({ melt: +(bundles.reduce((a, b) => a + b.melt, 0) / bundles.length).toFixed(3), topMelt: +topMelt.toFixed(3), prints: prints.length, regrow: prints.map(p => +(p.regrow||0).toFixed(2)), comp: +(bundles.reduce((a, b) => a + b.comp, 0) / bundles.length).toFixed(3), wet: +(bundles.reduce((a, b) => a + b.wet, 0) / bundles.length).toFixed(3), prints: prints.length }) };
+})();
+
+</script>
+</body>
+</html>
